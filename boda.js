@@ -10,6 +10,7 @@ function setupFlight() {
   const sky = document.querySelector(".flight-sky");
   const tow = cover.querySelector(".flight-tow");
   const cord = tow.querySelector(".flight-cord");
+  const surroundings = document.querySelectorAll(".header, .countdown-inner");
   const photos = [...cover.querySelectorAll(".cover-photos img")].map(image => image.decode());
   const artwork = Promise.allSettled([...photos, document.fonts.ready]);
   // Give the photos a head start on a cold visit. The plane itself must be visible at takeoff.
@@ -57,6 +58,7 @@ function setupFlight() {
       root.classList.add("is-flying");
       root.classList.remove("flight-pending");
       dialog.showModal();
+      try { sessionStorage.setItem(flightVisitKey, "visto"); } catch {}
       const bounds = cover.getBoundingClientRect();
       viewportWidth = root.clientWidth;
       viewportHeight = root.clientHeight;
@@ -83,10 +85,10 @@ function setupFlight() {
       const timing = { duration: 3600, fill: "both" };
       // Moving the actual section keeps all the text, photos and controls attached until touchdown.
       const landing = cover.animate([
-        { transform: pose(viewportWidth + lead * scale, centerY + 18, 3.2, scale), easing: "cubic-bezier(.17,.55,.32,1)" },
+        { transform: pose(viewportWidth + lead * scale, centerY + 18, 3.2, scale), easing: "cubic-bezier(.17,.55,.32,1)", "--eyelet-opacity": 1 },
         { transform: pose(centerX + drift, centerY, 1.4, scale), offset: .36, easing: "ease-in-out" },
-        { transform: pose(centerX - drift, centerY - 5, .3, scale), offset: .62, easing: "cubic-bezier(.45,0,.2,1)" },
-        { transform: pose(bounds.left, bounds.top, 0, 1), offset: .97 },
+        { transform: pose(centerX - drift, centerY - 5, .3, scale), offset: .62, easing: "cubic-bezier(.45,0,.2,1)", "--eyelet-opacity": 1 },
+        { transform: pose(bounds.left, bounds.top, 0, 1), offset: .97, "--eyelet-opacity": 0 },
         { transform: pose(bounds.left, bounds.top, 0, 1) }
       ], timing);
       animations.push(landing);
@@ -97,12 +99,20 @@ function setupFlight() {
         { transform: "translate(" + (-viewportWidth / scale) + "px,-22vh) rotate(9deg)" }
       ], timing));
       animations.push(cord.animate([
-        { transform: "scaleX(1)" }, { transform: "scaleX(1)", offset: .62 },
-        { transform: "scaleX(0)", offset: .72 }, { transform: "scaleX(0)" }
+        { transform: "scale(1)", opacity: 1 },
+        { transform: "scale(1)", opacity: 1, offset: .62 },
+        { transform: "scale(.91,2.1)", opacity: 1, offset: .665 },
+        { transform: "scale(.08,1.3)", opacity: 0, offset: .76 },
+        { transform: "scale(.08,1.3)", opacity: 0 }
       ], timing));
       animations.push(sky.animate([
-        { opacity: 1 }, { opacity: 1, offset: .74 }, { opacity: 0, offset: .97 }, { opacity: 0 }
+        { opacity: 1 }, { opacity: 1, offset: .78 }, { opacity: 0, offset: .98 }, { opacity: 0 }
       ], timing));
+      for (const element of surroundings) {
+        animations.push(element.animate([
+          { opacity: 0 }, { opacity: 0, offset: .87 }, { opacity: 1 }
+        ], timing));
+      }
       syncPlayback();
       await landing.finished;
     } catch { /* Skipping, resizing or leaving the page cancels the flight. */ }
@@ -169,15 +179,42 @@ document.addEventListener("keydown", (event) => {
 matchMedia("(max-width: 850px)").addEventListener("change", () => showMenu(false));
 
 const header = document.querySelector(".header");
+const schedule = document.querySelector(".schedule[data-progress]");
+const moments = [...(schedule?.children ?? [])];
 const navDestinations = [...header.querySelectorAll('a[href^="#"]')].map(link => ({
   link,
   section: document.getElementById(link.hash.slice(1)),
 }));
 let currentLink;
 let navFrame = 0;
+let currentMoment = -1;
+
+function updateSchedule() {
+  if (!moments.length) return;
+  const bounds = schedule.getBoundingClientRect();
+  if (bounds.top > window.innerHeight || bounds.bottom < 0) return;
+  const centers = moments.map(moment => moment.offsetTop + moment.offsetHeight / 2);
+  const start = centers[0];
+  const end = centers.at(-1);
+  const reader = window.innerHeight * .56 - bounds.top;
+  const progress = Math.min(end, Math.max(start, reader)) - start;
+  schedule.style.setProperty("--rail-top", start + "px");
+  schedule.style.setProperty("--rail-bottom", (bounds.height - end) + "px");
+  schedule.style.setProperty("--progress", progress + "px");
+  schedule.classList.add("has-progress");
+  const active = centers.findLastIndex(center => center <= reader);
+  if (active === currentMoment) return;
+  moments.forEach((moment, index) => {
+    moment.classList.toggle("is-past", index <= active);
+    if (index === active) moment.setAttribute("aria-current", "step");
+    else moment.removeAttribute("aria-current");
+  });
+  currentMoment = active;
+}
 
 function markCurrentSection() {
   navFrame = 0;
+  updateSchedule();
   const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
   const readingLine = atEnd ? window.innerHeight : header.offsetHeight + Math.min(window.innerHeight * .2, 140);
   let closest = -Infinity;
@@ -244,6 +281,9 @@ const stepTitle = document.querySelector("#step-title");
 const back = document.querySelector("#paso-anterior");
 const submit = form.querySelector(".submit");
 const errorBox = document.querySelector("#form-error");
+const formContact = document.querySelector("#form-contact");
+const review = document.querySelector("#step-review");
+const progressTrack = form.querySelector(".step-track");
 const success = document.querySelector("#rsvp-success");
 
 let step = 1;
@@ -254,11 +294,13 @@ function renderRsvp() {
   const attending = fields.asistencia.value === "si";
   const declined = fields.asistencia.value === "no";
   const withGuest = attending && fields.con_acompanante.checked;
-  const lastStep = step === 2 || declined;
+  const reviewing = step === 3;
+  const shownStep = reviewing && declined ? 2 : step;
+  const total = declined ? 2 : 3;
 
-  document.querySelector("#step-count").textContent = declined ? "Paso único" : `Paso ${step} de 2`;
-  stepTitle.textContent = step === 1 ? "Tu asistencia" : "Transporte y menú";
-  form.querySelector(".form-heading").classList.toggle("is-final", lastStep);
+  document.querySelector("#step-count").textContent = `Paso ${shownStep} de ${total}`;
+  stepTitle.textContent = reviewing ? "Revisa tu respuesta" : step === 2 ? "Transporte y menú" : "Tu asistencia";
+  progressTrack.style.setProperty("--step-progress", (shownStep / total * 100) + "%");
   attendanceStep.hidden = step !== 1;
   attendanceStep.disabled = sending || step !== 1;
   travelStep.hidden = step !== 2;
@@ -274,18 +316,21 @@ function renderRsvp() {
     const active = !prefix || withGuest;
     person.hidden = !active;
     person.disabled = !active;
-    person.querySelector("legend").textContent =
-      (prefix ? "Acompañante · " : "Invitado · ") + (prefix ? fields.acompanante.value : fields.nombre.value).trim();
+    const name = (prefix ? fields.acompanante.value : fields.nombre.value).trim();
+    person.querySelector("legend").textContent = name || (prefix ? "Tu acompañante" : "Tus preferencias");
     const hour = person.querySelector("[data-return-time]");
     hour.hidden = hour.disabled = fields[prefix + "necesita_vuelta"].value !== "si";
   }
 
-  document.querySelector("#final-fields").hidden = !lastStep;
-  fields.comentarios.disabled = sending || !lastStep;
+  const showComments = step === 2 || (step === 1 && declined);
+  document.querySelector("#final-fields").hidden = !showComments;
+  fields.comentarios.disabled = sending || !showComments;
+  review.hidden = !reviewing;
+  if (reviewing && !sending) showReview();
   back.hidden = step === 1;
   back.disabled = sending;
   submit.disabled = sending;
-  submit.textContent = sending ? "Enviando…" : lastStep ? "Enviar respuesta" : "Continuar";
+  submit.textContent = sending ? "Enviando…" : reviewing ? "Enviar respuesta" : step === 2 || declined ? "Revisar respuesta" : "Continuar";
 }
 
 function setFieldError(name, message) {
@@ -317,7 +362,7 @@ function validateAttendance() {
 form.addEventListener("input", (event) => {
   const { name } = event.target;
   if (document.getElementById(name + "-error")) setFieldError(name, "");
-  errorBox.hidden = true;
+  errorBox.hidden = formContact.hidden = true;
 });
 form.addEventListener("change", (event) => {
   if (event.target.name.endsWith("necesita_vuelta")) renderRsvp();
@@ -329,7 +374,7 @@ form.addEventListener("change", (event) => {
 
 function goToStep(nextStep) {
   step = nextStep;
-  errorBox.hidden = true;
+  errorBox.hidden = formContact.hidden = true;
   renderRsvp();
   if (matchMedia("(max-width: 740px)").matches) {
     form.scrollIntoView({ block: "start" });
@@ -339,7 +384,7 @@ function goToStep(nextStep) {
   }
 }
 
-back.addEventListener("click", () => goToStep(1));
+back.addEventListener("click", () => goToStep(step === 3 && fields.asistencia.value === "si" ? 2 : 1));
 
 function responseFromForm() {
   const attending = fields.asistencia.value === "si";
@@ -358,26 +403,50 @@ function responseFromForm() {
   };
 }
 
+function fillReceipt(receipt, response, reviewing = false) {
+  receipt.replaceChildren();
+  for (const prefix of response.acompanante ? ["", "acompanante_"] : [""]) {
+    const row = document.createElement("div");
+    const guest = document.createElement("dt");
+    guest.textContent = prefix ? response.acompanante : response.nombre;
+    const trips = document.createElement("dd");
+    if (response.asistencia) {
+      const outward = response[prefix + "bus_ida"] ? "Ida desde Atocha a las 11:45" : "Ida por cuenta propia";
+      const hour = response[prefix + "bus_vuelta"];
+      const returnTrip = hour ? "Vuelta en autobús a las " + hour : "Vuelta por cuenta propia";
+      if (reviewing) {
+        const allergies = response[prefix + "alergias"];
+        for (const line of [outward, returnTrip, allergies && "Alergias o intolerancias · " + allergies].filter(Boolean)) {
+          const item = document.createElement("span");
+          item.textContent = line;
+          trips.append(item);
+        }
+      } else {
+        trips.textContent = outward + " · " + returnTrip;
+      }
+    } else {
+      trips.textContent = "No podré asistir";
+    }
+    row.append(guest, trips);
+    receipt.append(row);
+  }
+}
+
+function showReview() {
+  const response = responseFromForm();
+  fillReceipt(document.querySelector("#rsvp-review"), response, true);
+  const message = document.querySelector("#rsvp-review-message");
+  message.hidden = !response.comentarios;
+  message.textContent = response.comentarios ? "Tu mensaje · " + response.comentarios : "";
+}
+
 function showReceipt(response) {
   document.querySelector("#rsvp-success-copy").textContent = response.asistencia
     ? "Hemos guardado tu confirmación. ¡Nos vemos en el castillo!"
     : "Hemos guardado tu respuesta. Te echaremos de menos ese día.";
   const receipt = document.querySelector("#rsvp-receipt");
   receipt.hidden = !response.asistencia;
-  receipt.replaceChildren();
-  if (response.asistencia) {
-    for (const prefix of response.acompanante ? ["", "acompanante_"] : [""]) {
-      const row = document.createElement("div");
-      const guest = document.createElement("dt");
-      guest.textContent = prefix ? response.acompanante : response.nombre;
-      const trips = document.createElement("dd");
-      const outward = response[prefix + "bus_ida"] ? "Ida desde Atocha a las 11:45" : "Ida por cuenta propia";
-      const hour = response[prefix + "bus_vuelta"];
-      trips.textContent = outward + " · " + (hour ? "Vuelta en autobús a las " + hour : "Vuelta por cuenta propia");
-      row.append(guest, trips);
-      receipt.append(row);
-    }
-  }
+  if (response.asistencia) fillReceipt(receipt, response);
   form.hidden = true;
   success.hidden = false;
   success.focus();
@@ -395,23 +464,27 @@ function responseId() {
 
 function showSendError(message) {
   errorBox.textContent = message;
-  errorBox.hidden = false;
+  errorBox.hidden = formContact.hidden = false;
 }
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (sending || !validateAttendance()) return;
-  errorBox.hidden = true;
+  errorBox.hidden = formContact.hidden = true;
   if (step === 1 && fields.asistencia.value === "si") {
     goToStep(2);
     return;
   }
 
-  if (step === 2 && !form.reportValidity()) return;
+  if (step !== 3) {
+    if (step === 2 && !form.reportValidity()) return;
+    goToStep(3);
+    return;
+  }
 
   const { supabaseUrl, supabaseKey } = window.BODA_CONFIG ?? {};
   if (!supabaseUrl || !supabaseKey) {
-    showSendError("Ahora mismo no se puede enviar la respuesta. Puedes confirmar por teléfono en Contacto.");
+    showSendError("Ahora mismo no se puede enviar la respuesta.");
     return;
   }
 
@@ -448,7 +521,7 @@ document.querySelector("#nueva-confirmacion").addEventListener("click", () => {
   step = 1;
   success.hidden = true;
   form.hidden = false;
-  renderRsvp();
+  goToStep(1);
   fields.nombre.focus();
 });
 
