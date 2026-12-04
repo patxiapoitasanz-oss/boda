@@ -256,17 +256,17 @@ html.is-flying { overflow: hidden; }
   width: 89%; height: auto;
   pointer-events: none;
 }
-.countdown { border-block: 1px solid #e8e8e8; background: #fafafa; }
-.countdown-inner { padding-block: 1.5rem; text-align: center; }
-.countdown-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 38rem; margin-inline: auto; }
+.countdown { border-block: 1px solid var(--line); background: white; }
+.countdown-inner { padding-block: clamp(1.05rem, 3vw, 2rem); text-align: center; }
+.countdown-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 40rem; margin-inline: auto; }
 .countdown-grid > div:first-child { border-left: 0; }
 .countdown-grid > div { display: grid; justify-content: center; border-left: 1px solid var(--line); }
 .countdown-grid span {
-  font-size: clamp(1.65rem, 3vw, 2.65rem);
-  letter-spacing: -.065em; font-weight: 550; line-height: 1.1;
-  font-variant-numeric: tabular-nums; color: var(--red);
+  font: 450 clamp(1.8rem, 5vw, 3.55rem)/1.08 var(--heading);
+  letter-spacing: -.045em; font-variant-numeric: lining-nums tabular-nums;
+  color: var(--ink);
 }
-.countdown-grid small { color: var(--muted); font-size: .82rem; }
+.countdown-grid small { margin-top: .2rem; color: var(--muted); font-size: .76rem; font-weight: 650; }
 
 .program-heading { margin-bottom: clamp(1.8rem, 4vw, 3.4rem); }
 .program-heading .eyebrow { margin-bottom: .65rem; }
@@ -312,7 +312,7 @@ html.is-flying { overflow: hidden; }
 .schedule.has-progress [aria-current="step"] .moment-icon {
   background: #fff0f1; border-color: var(--red); transform: scale(1.07);
 }
-.schedule.has-progress [aria-current="step"] strong { color: var(--red-dark); }
+.schedule.has-progress [aria-current="step"] time { color: var(--red-dark); }
 .moment-icon svg { width: 90%; fill: none; stroke: currentColor; stroke-width: 1.45; stroke-linecap: round; stroke-linejoin: round; }
 .icon-wash { fill: #ffe8e9; }
 .icon-wheel { fill: white; }
@@ -323,10 +323,10 @@ html.is-flying { overflow: hidden; }
   .schedule li:hover .moment-icon { color: var(--red-dark); transform: rotate(-5deg) scale(1.08); }
 }
 .schedule time {
-  color: var(--red);
-  font: 450 clamp(1.6rem, 2.55vw, 2.3rem)/1 var(--heading);
+  color: var(--ink);
+  font: 450 clamp(1.6rem, 2.6vw, 2.35rem)/1 var(--heading);
   font-variant-numeric: lining-nums tabular-nums;
-  letter-spacing: -.055em;
+  letter-spacing: -.04em;
 }
 .schedule strong { font-size: clamp(1rem, 1.5vw, 1.24rem); font-weight: 650; line-height: 1.35; }
 .schedule p { margin-top: .16rem; color: var(--muted); font-size: .875rem; line-height: 1.5; }

@@ -82,7 +82,7 @@ function setupFlight() {
           "px,0) rotate(" + angle + "deg) scale(" + size + ")";
       }
 
-      const timing = { duration: 3600, fill: "both" };
+      const timing = { duration: 3000, fill: "both" };
       // Moving the actual section keeps all the text, photos and controls attached until touchdown.
       const landing = cover.animate([
         { transform: pose(viewportWidth + lead * scale, centerY + 18, 3.2, scale), easing: "cubic-bezier(.17,.55,.32,1)", "--eyelet-opacity": 1 },
